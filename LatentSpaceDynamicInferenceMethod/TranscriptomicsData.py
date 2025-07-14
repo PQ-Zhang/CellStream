@@ -2,10 +2,10 @@ import torch
 import matplotlib.pyplot as plt
 
 class TranscriptomicsData:
-    def __init__(self, values, labels, normalize=True, device='cpu'):
+    def __init__(self, name, values, labels, normalize=True, device='cpu'):
         # device / info / labels / values / dim
         self.device = device
-        
+        self.name = name
         self.labels = torch.tensor(labels).type(torch.float32).to(device)
         self.values = torch.tensor(values).type(torch.float32).to(device)
         if normalize:
@@ -26,7 +26,7 @@ class TranscriptomicsData:
     
     def abstract(self, show=True):
         print(f'Transcriptomics Data:')
-        # print(f' | name:    {self.name}')
+        print(f' | name:    {self.name}')
         print(f' | device:  {self.device}')
         print(f' | dim:     {self.dim}')
         print(f' | n_times: {self.n_times}')
