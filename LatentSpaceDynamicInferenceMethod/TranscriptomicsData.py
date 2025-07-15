@@ -16,7 +16,7 @@ class TranscriptomicsData:
             self.values = 0.05 + 0.9 * (self.values - m) / (M - m)
         else:
             if (self.values.min()<0) or (self.values.max()>1):
-                print('\n    Warning: The values contains elements that are >1 or <0!\n')
+                print('\n   Warning: The values contains elements that are >1 or <0!\n')
         self.info = torch.cat((self.labels.unsqueeze(-1), self.values), dim=1)
         self.dim = self.values.shape[-1]
         # times / mass / n_times / mass_relative
@@ -44,4 +44,10 @@ class TranscriptomicsData:
                     )
         plt.xlim([0,1])
         plt.ylim([0,1])
+
+    def samples(self, n_samples=100, time_index=0):
+        if n_samples > self.mass[time_index].item():
+            raise ValueError(f'`n_samples` must be less than or equal to mass[{time_index}]!')
+        indices = torch.randperm(self.mass[time_index].item())[:n_samples]
+        return self.info[self.labels==self.times[time_index].item()][indices]
         

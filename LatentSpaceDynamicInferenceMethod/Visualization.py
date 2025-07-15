@@ -115,6 +115,87 @@ def scatter_data(data, autoencoder=None, dim1=0, dim2=1, mode='raw'):
 # plot dynamic process
 # --------------------
 
+def plot_dynamic(data, net, autoencoder=None, pca=None, dim1=0, dim2=1, color_mode='t', velocity=True, trajectory=False, num_plot=50, 
+                 xlim=[0,1], ylim=[0,1], scale=1, s=2, ):
+    device = data.device
+    plt.figure(figsize=(6,6))
+    title = 'data in latent space'
+    # plot data
+    for i in range(data.n_times):
+        t = data.times[i]
+        # plot_indices
+        plot_indices = torch.randperm(data.mass[i])[:num_plot]
+        # x
+        if autoencoder==None: x = data.values[data.labels==t].cpu().detach().numpy()
+        else: x = autoencoder.encoded(data.info[data.labels==t]).cpu().detach().numpy()
+        # v
+        v = net.v(t, torch.tensor(x).type(torch.float32).to(device)).cpu().detach().numpy()
+        # g
+        g = net.g(t, torch.tensor(x).type(torch.float32).to(device)).cpu().detach().numpy()
+        # PCA
+        if not pca==None: 
+            x = pca.components_ @ np.expand_dims(x, axis=-1)
+            x = np.squeeze(x, axis=-1) 
+            v = pca.components_ @ np.expand_dims(v, axis=-1)
+            v = np.squeeze(v, axis=-1)
+            g = pca.components_ @ np.expand_dims(g, axis=-1)
+            g = np.squeeze(g, axis=-1)
+        # plot x
+        if color_mode=='t':
+            vmin = data.times[0]
+            vmax = data.times[-1]
+            c=t.item()*np.ones(data.mass[i])
+        elif color_mode=='g':
+            vmin = -1
+            vmax = 1
+            c=g
+        sc = plt.scatter(x[:, dim1], x[:, dim2], c=c, 
+                    marker='o', s=s, label=f'data at t = {t}', cmap='jet',
+                    vmin=vmin, vmax=vmax)
+        # plot velocity
+        if velocity:
+            title = 'velocity'
+            plt.quiver(x[plot_indices,dim1], x[plot_indices,dim2], v[plot_indices,dim1], v[plot_indices,dim2], 
+                       scale_units='xy', scale=scale, width=0.003)
+    # plot trajectory
+    if trajectory:
+        title = 'trajectory'
+        plot_indices = torch.randperm(data.mass[0])[:num_plot]
+        if not autoencoder==None: x = autoencoder.encoded(data.info[data.labels==0])[plot_indices]
+        else: x = data.values[data.labels==0][plot_indices]
+        dt = 0.01
+        t = torch.arange(data.times[0], data.times[-1], dt).type(torch.float32).to(device)
+        num_steps = int( data.times[-1] / dt )
+        point_trajectory = torch.zeros((num_steps+1, num_plot, x.shape[1])).type(torch.float32).to(device)
+        point_trajectory[0] = x
+        for i in range(num_steps):
+            point_trajectory[i+1] = point_trajectory[i] + net.v(t[i], point_trajectory[i]) * dt
+        point_trajectory = point_trajectory.cpu().detach().numpy()
+        if not pca==None: 
+            point_trajectory = pca.components_ @ np.expand_dims(point_trajectory, axis=-1)
+            point_trajectory = np.squeeze(point_trajectory, axis=-1) 
+        for i in range(num_plot):
+            plt.plot(point_trajectory[:, i, dim1], point_trajectory[:, i, dim2], c='black', alpha=0.5)
+    # other settings
+    plt.xlim(xlim)
+    plt.ylim(ylim)
+    plt.title(title, fontsize=16, pad=0)  # 默认 pad=6
+    plt.legend(loc='lower right')
+    plt.axis('off')
+    # add coordinate axis
+    arrowprops = dict(arrowstyle='->', linewidth=2, color='black')
+    xmin, xmax = xlim
+    ymin, ymax = ylim
+    base_x = xmin + 0.06 * (xmax - xmin) # arrow starting point
+    base_y = ymin + 0.06 * (ymax - ymin)
+    arrow_len = 0.15 * (xmax - xmin)  # arrow length
+    plt.annotate('', xy=(base_x + arrow_len, base_y), xytext=(base_x, base_y), arrowprops=arrowprops)
+    plt.text(base_x + arrow_len + 0.01, base_y, f'latent dim {dim1+1}', fontsize=12, va='center', ha='left')
+    plt.annotate('', xy=(base_x, base_y + arrow_len), xytext=(base_x, base_y), arrowprops=arrowprops)
+    plt.text(base_x, base_y + arrow_len + 0.01, f'latent dim {dim2+1}', fontsize=12, va='bottom', ha='center', rotation=90)
+    # show
+    plt.show()
+
 def plot_dynamic_velocity(net, data, autoencoder=None, pca=None, dim1=0, dim2=1, num_plot=50, 
                  xlim=[0,1], ylim=[0,1], scale=1, s=2, ):
     device = next(net.parameters()).device
@@ -261,7 +342,79 @@ def plot_data_latent(data, autoencoder=None, pca=None, dim1=0, dim2=1, xlim=[0,1
     # show
     plt.show()
 
+def plot_dynamic_streamline(net, data, autoencoder=None, pca=None, dim1=0, dim2=1, num_plot=50, 
+                 xlim=[0,1], ylim=[0,1], scale=1, s=2, ):
+    device = data.device
+    plt.figure(figsize=(6,6))
+    # plot data
+    if not autoencoder==None: plot_data = autoencoder.encoded(data.info).cpu().detach().numpy()
+    else: plot_data = data.values.cpu().detach().numpy()
+    if not pca==None: 
+        plot_data = pca.components_ @ np.expand_dims(plot_data, axis=-1)
+        plot_data = np.squeeze(plot_data, axis=-1) 
+    plt.scatter(plot_data[:, dim1], plot_data[:, dim2], c=data.labels.cpu().detach().numpy(), 
+                marker='o', s=s, alpha=0.5, cmap='jet')
+    # v
+    for i in range(data.n_times):
+        t = data.times[i]
+        # plot_indices
+        plot_indices = torch.randperm(data.mass[i])[:num_plot]
+        # x
+        if autoencoder==None: x = data.values[data.labels==t][plot_indices].cpu().detach().numpy()
+        else: x = autoencoder.encoded(data.info[data.labels==t])[plot_indices].cpu().detach().numpy()
+        # v
+        v = net.v(t, torch.tensor(x).type(torch.float32).to(device)).cpu().detach().numpy()
+        # PCA
+        if not pca==None: 
+            x = pca.components_ @ np.expand_dims(x, axis=-1)
+            x = np.squeeze(x, axis=-1) 
+            v = pca.components_ @ np.expand_dims(v, axis=-1)
+            v = np.squeeze(v, axis=-1)
+        # plot x
+        plt.scatter(x[:, dim1], x[:, dim2], c=t.item()*np.ones(num_plot), 
+                    marker='o', s=10*s, label=f'data at t = {t}', cmap='jet',
+                    vmin=data.times[0], vmax=data.times[-1])
+        # plot velocity
+        plt.quiver(x[:,dim1], x[:,dim2], v[:,dim1], v[:,dim2], scale_units='xy', scale=scale, width=0.003)
+    # streamline
+    if not pca==None:
+        x = pca.components_ @ np.expand_dims(plot_data, axis=-1)
+        x = np.squeeze(x, axis=-1)
+    else:
+        x = plot_data
+    x = torch.tensor(x).type(torch.float32).to(device)
+    dt = 0.01
+    t = torch.arange(data.times[0], data.times[-1], dt).type(torch.float32).to(device)
+    num_steps = int( data.times[-1] / dt )
+    point_streamline = torch.zeros((num_steps+1, num_plot, x.shape[1])).type(torch.float32).to(device)
+    indices = torch.randperm(data.mass[0].item())[:num_plot]
+    point_streamline[0] = x[data.labels==0.][indices]
+    for i in range(num_steps):
+        point_streamline[i+1] = point_streamline[i] + net.v(t[i], point_streamline[i]) * dt
+    point_streamline = point_streamline.cpu().detach().numpy()
+    # plot streamline
+    for i in range(num_plot):
+        plt.plot(point_streamline[:, i, dim1], point_streamline[:, i, dim2], c='black', alpha=0.5)
 
+    # other settings
+    plt.xlim(xlim)
+    plt.ylim(ylim)
+    plt.title(f"velocity", fontsize=16, pad=0)  # 默认 pad=6
+    plt.legend(loc='lower right')
+    plt.axis('off')
+    # 添加自定义坐标轴箭头（左下角）
+    arrowprops = dict(arrowstyle='->', linewidth=2, color='black')
+    xmin, xmax = xlim
+    ymin, ymax = ylim
+    base_x = xmin + 0.06 * (xmax - xmin) # 设置箭头起点，略微内缩，避免紧贴边缘
+    base_y = ymin + 0.06 * (ymax - ymin)
+    arrow_len = 0.15 * (xmax - xmin)  # 可调节箭头长度
+    plt.annotate('', xy=(base_x + arrow_len, base_y), xytext=(base_x, base_y), arrowprops=arrowprops)
+    plt.text(base_x + arrow_len + 0.01, base_y, f'latent dim {dim1+1}', fontsize=12, va='center', ha='left')
+    plt.annotate('', xy=(base_x, base_y + arrow_len), xytext=(base_x, base_y), arrowprops=arrowprops)
+    plt.text(base_x, base_y + arrow_len + 0.01, f'latent dim {dim2+1}', fontsize=12, va='bottom', ha='center', rotation=90)
+    # show
+    plt.show()
 
 # --------------------
 # animation

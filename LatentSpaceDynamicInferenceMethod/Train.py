@@ -148,3 +148,18 @@ def train(data, net, autoencoder, time_indices_list, train_mode='autoencoder',
 
     return LOSS, LOSS_WFR, LOSS_Mass, LOSS_OT, LOSS_AE
 
+
+
+# --------------------
+# save / load parameters
+# --------------------
+
+def save_params(data, net, autoencoder, path='../params/', name='final'):
+    torch.save(autoencoder.state_dict(), path+data.name+'/AE_'+name+'.pth')
+    torch.save(net.state_dict(), path+data.name+'/net_'+name+'.pth')
+
+def load_params(data, net, autoencoder, path='../params/', name='final'):
+    autoencoder.load_state_dict(torch.load(path+data.name+'/AE_'+name+'.pth'))
+    net.load_state_dict(torch.load(path+data.name+'/net_'+name+'.pth'))
+
+
