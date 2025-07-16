@@ -1,7 +1,9 @@
 import numpy as np
 import matplotlib.pyplot as plt
-
+from sklearn.cluster import KMeans
+from matplotlib.lines import Line2D
 import torch
+import os
 
 # --------------------
 # high dim data visualization
