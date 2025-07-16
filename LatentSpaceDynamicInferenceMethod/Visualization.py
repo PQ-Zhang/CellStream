@@ -116,85 +116,224 @@ def scatter_data(data, autoencoder=None, dim1=0, dim2=1, mode='raw'):
 # --------------------
 
 def plot_dynamic(data, net, autoencoder=None, pca=None, dim1=0, dim2=1, color_mode='t', velocity=True, trajectory=False, num_plot=50, 
-                 xlim=[0,1], ylim=[0,1], scale=1, s=2, ):
+                    xlim=[0,1], ylim=[0,1], scale=1, s_pred=2, s_real=0.8, margin=0.02, max_attempts=100, name='EMT'):
     device = data.device
     plt.figure(figsize=(6,6))
-    title = 'data in latent space'
-    # plot data
+    title = 'real vs predicted data'
+    
+    real_points = {}
+    
     for i in range(data.n_times):
         t = data.times[i]
-        # plot_indices
-        plot_indices = torch.randperm(data.mass[i])[:num_plot]
-        # x
-        if autoencoder==None: x = data.values[data.labels==t].cpu().detach().numpy()
-        else: x = autoencoder.encoded(data.info[data.labels==t]).cpu().detach().numpy()
-        # v
-        v = net.v(t, torch.tensor(x).type(torch.float32).to(device)).cpu().detach().numpy()
-        # g
-        g = net.g(t, torch.tensor(x).type(torch.float32).to(device)).cpu().detach().numpy()
-        # PCA
-        if not pca==None: 
-            x = pca.components_ @ np.expand_dims(x, axis=-1)
-            x = np.squeeze(x, axis=-1) 
-            v = pca.components_ @ np.expand_dims(v, axis=-1)
-            v = np.squeeze(v, axis=-1)
-            g = pca.components_ @ np.expand_dims(g, axis=-1)
-            g = np.squeeze(g, axis=-1)
-        # plot x
-        if color_mode=='t':
-            vmin = data.times[0]
-            vmax = data.times[-1]
-            c=t.item()*np.ones(data.mass[i])
-        elif color_mode=='g':
+        if autoencoder is None:
+            real_points[i] = data.values[data.labels==t].cpu().detach().numpy()
+        else:
+            real_points[i] = autoencoder.encoded(data.info[data.labels==t]).cpu().detach().numpy()
+        
+        # PCA处理
+        if pca is not None:
+            real_points[i] = pca.components_ @ np.expand_dims(real_points[i], axis=-1)
+            real_points[i] = np.squeeze(real_points[i], axis=-1)
+    
+    def is_within_cluster_bounds(point, real_points_time, time_idx, n_clusters=4):
+
+        if len(real_points_time) < n_clusters:
+            distances = np.linalg.norm(real_points_time - point, axis=1)
+            return distances.min() < 0.1
+        
+        try:
+            kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
+            cluster_labels = kmeans.fit_predict(real_points_time)
+            
+            # check if in the clusters
+            for cluster_id in range(n_clusters):
+                cluster_points = real_points_time[cluster_labels == cluster_id]
+                if len(cluster_points) == 0:
+                    continue
+            
+                x_min, x_max = cluster_points[:, dim1].min(), cluster_points[:, dim1].max()
+                y_min, y_max = cluster_points[:, dim2].min(), cluster_points[:, dim2].max()
+                
+                if (x_min-margin <= point[dim1] <= x_max+margin) and (y_min-margin <= point[dim2] <= y_max+margin):
+                    return True
+            
+            return False
+        except Exception as e:
+            distances = np.linalg.norm(real_points_time - point, axis=1)
+            return distances.min() < 0.1
+    
+    valid_sequences = []
+    attempt = 0
+    
+    while len(valid_sequences) < num_plot and attempt < max_attempts:
+        attempt += 1
+        
+        # random select points from time=0
+        initial_idx = torch.randint(0, data.mass[0], (1,)).item()
+        if autoencoder is None:
+            initial_point = data.values[data.labels==data.times[0]][initial_idx].clone()
+        else:
+            initial_point = autoencoder.encoded(data.info[data.labels==data.times[0]])[initial_idx].clone()
+        
+        pred_sequence = [initial_point]
+        valid = True
+        
+        for i in range(1, data.n_times):
+            # calculate the integral
+            current_point = pred_sequence[-1].clone()
+            t_start = data.times[i-1]
+            t_end = data.times[i]
+            dt = 0.01
+            t_steps = torch.arange(t_start, t_end, dt).type(torch.float32).to(device)
+            
+            for t_step in t_steps:
+                v = net.v(t_step, current_point.unsqueeze(0)).squeeze(0)
+                current_point = current_point + v * dt
+            
+            # check if in the boundaries
+            current_point_np = current_point.cpu().detach().numpy()
+            if pca is not None:
+                current_point_pca = pca.components_ @ np.expand_dims(current_point_np, axis=-1)
+                current_point_pca = np.squeeze(current_point_pca, axis=-1)
+                if not is_within_cluster_bounds(current_point_pca, real_points[i], i):
+                    valid = False
+                    break
+            else:
+                if not is_within_cluster_bounds(current_point_np, real_points[i], i):
+                    valid = False
+                    break
+            
+            pred_sequence.append(current_point)
+        
+        if valid:
+            valid_sequences.append(pred_sequence)
+    
+    pred_points = {}
+    for i in range(data.n_times):
+        if len(valid_sequences) > 0:
+            pred_points_raw = np.array([seq[i].cpu().detach().numpy() for seq in valid_sequences])
+            if pca is not None:
+                pred_points[i] = pca.components_ @ np.expand_dims(pred_points_raw, axis=-1)
+                pred_points[i] = np.squeeze(pred_points[i], axis=-1)
+            else:
+                pred_points[i] = pred_points_raw
+        else:
+            pred_points[i] = np.array([]).reshape(0, 2)
+    
+    for i in range(data.n_times):
+        t = data.times[i]
+        
+        if color_mode == 't':
+            vmin = data.times[0].item()
+            vmax = data.times[-1].item()
+            color_val = t.item()
+            if vmax > vmin:
+                color = plt.cm.jet((color_val - vmin) / (vmax - vmin))
+            else:
+                color = plt.cm.jet(0.5)
+        elif color_mode == 'g':
             vmin = -1
             vmax = 1
-            c=g
-        sc = plt.scatter(x[:, dim1], x[:, dim2], c=c, 
-                    marker='o', s=s, label=f'data at t = {t}', cmap='jet',
-                    vmin=vmin, vmax=vmax)
-        # plot velocity
-        if velocity:
-            title = 'velocity'
-            plt.quiver(x[plot_indices,dim1], x[plot_indices,dim2], v[plot_indices,dim1], v[plot_indices,dim2], 
-                       scale_units='xy', scale=scale, width=0.003)
-    # plot trajectory
-    if trajectory:
-        title = 'trajectory'
-        plot_indices = torch.randperm(data.mass[0])[:num_plot]
-        if not autoencoder==None: x = autoencoder.encoded(data.info[data.labels==0])[plot_indices]
-        else: x = data.values[data.labels==0][plot_indices]
-        dt = 0.01
-        t = torch.arange(data.times[0], data.times[-1], dt).type(torch.float32).to(device)
-        num_steps = int( data.times[-1] / dt )
-        point_trajectory = torch.zeros((num_steps+1, num_plot, x.shape[1])).type(torch.float32).to(device)
-        point_trajectory[0] = x
-        for i in range(num_steps):
-            point_trajectory[i+1] = point_trajectory[i] + net.v(t[i], point_trajectory[i]) * dt
-        point_trajectory = point_trajectory.cpu().detach().numpy()
-        if not pca==None: 
-            point_trajectory = pca.components_ @ np.expand_dims(point_trajectory, axis=-1)
-            point_trajectory = np.squeeze(point_trajectory, axis=-1) 
-        for i in range(num_plot):
-            plt.plot(point_trajectory[:, i, dim1], point_trajectory[:, i, dim2], c='black', alpha=0.5)
-    # other settings
+            real_g = net.g(t, torch.tensor(real_points[i]).type(torch.float32).to(device)).cpu().detach().numpy()
+            if len(valid_sequences) > 0:
+                pred_g = net.g(t, torch.stack([seq[i] for seq in valid_sequences])).cpu().detach().numpy()
+            else:
+                pred_g = np.array([])
+        
+        # plot observed points with hollow circles
+        if color_mode == 't':
+            plt.scatter(real_points[i][:, dim1], real_points[i][:, dim2], 
+                       facecolors='none', edgecolors=color, s=s_real, alpha=1, linewidth=0.2)
+        else:  # color_mode == 'g'
+            plt.scatter(real_points[i][:, dim1], real_points[i][:, dim2], 
+                       facecolors='none', edgecolors=plt.cm.jet((real_g.flatten() - vmin) / (vmax - vmin)), 
+                       s=s_real, alpha=1, linewidth=0.2)
+        
+        # plot predicted points with solid circles
+        if len(valid_sequences) > 0 and pred_points[i].shape[0] > 0:
+            if color_mode == 't':
+                colors = np.full(pred_points[i].shape[0], color_val)
+                plt.scatter(pred_points[i][:, dim1], pred_points[i][:, dim2], 
+                           c=colors, cmap='jet', vmin=vmin, vmax=vmax, s=s_pred, alpha=1)
+            else:  # color_mode == 'g'
+                plt.scatter(pred_points[i][:, dim1], pred_points[i][:, dim2], 
+                           c=pred_g.flatten(), cmap='jet', vmin=vmin, vmax=vmax, s=s_pred, alpha=1)
+        
+        # plot velocity of predicted points
+        if velocity and len(valid_sequences) > 0 and pred_points[i].shape[0] > 0:
+            title = 'Velocity'
+            pred_points_tensor = torch.stack([seq[i] for seq in valid_sequences])
+            v = net.v(t, pred_points_tensor).cpu().detach().numpy()
+            
+            if pca is not None:
+                v = pca.components_ @ np.expand_dims(v, axis=-1)
+                v = np.squeeze(v, axis=-1)
+            
+            plt.quiver(pred_points[i][:, dim1], pred_points[i][:, dim2], 
+                      v[:, dim1], v[:, dim2], 
+                      scale_units='xy', scale=scale, width=0.003, alpha=0.7)
+    
+    # plot trajectory lines
+    if trajectory and len(valid_sequences) > 0:
+        title = 'Trajectory'
+        for seq in valid_sequences:
+            trajectory_points = np.array([point.cpu().detach().numpy() for point in seq])
+            if pca is not None:
+                trajectory_points = pca.components_ @ np.expand_dims(trajectory_points, axis=-1)
+                trajectory_points = np.squeeze(trajectory_points, axis=-1)
+            
+            plt.plot(trajectory_points[:, dim1], trajectory_points[:, dim2], 
+                    c='grey', alpha=0.8, linewidth=0.6)
+    
+
     plt.xlim(xlim)
     plt.ylim(ylim)
-    plt.title(title, fontsize=16, pad=0)  # 默认 pad=6
-    plt.legend(loc='lower right')
+    plt.title(title, fontsize=16, pad=0)
     plt.axis('off')
-    # add coordinate axis
+    
+    # set legend
+    legend_elements = [
+        Line2D([0], [0], marker='o', color='w', markerfacecolor='none', 
+               markeredgecolor='black', markersize=8, label='Observed'),
+        Line2D([0], [0], marker='o', color='w', markerfacecolor='black', 
+               markeredgecolor='black', markersize=8, label='Predicted')
+    ]
+    plt.legend(handles=legend_elements, loc='upper right', fontsize=10)
+    
+    # set axises
     arrowprops = dict(arrowstyle='->', linewidth=2, color='black')
     xmin, xmax = xlim
     ymin, ymax = ylim
-    base_x = xmin + 0.06 * (xmax - xmin) # arrow starting point
+    base_x = xmin + 0.06 * (xmax - xmin)
     base_y = ymin + 0.06 * (ymax - ymin)
-    arrow_len = 0.15 * (xmax - xmin)  # arrow length
+    arrow_len = 0.15 * (xmax - xmin)
     plt.annotate('', xy=(base_x + arrow_len, base_y), xytext=(base_x, base_y), arrowprops=arrowprops)
     plt.text(base_x + arrow_len + 0.01, base_y, f'latent dim {dim1+1}', fontsize=12, va='center', ha='left')
     plt.annotate('', xy=(base_x, base_y + arrow_len), xytext=(base_x, base_y), arrowprops=arrowprops)
     plt.text(base_x, base_y + arrow_len + 0.01, f'latent dim {dim2+1}', fontsize=12, va='bottom', ha='center', rotation=90)
-    # show
+    
+    if trajectory:
+        file_type = "Trajectory"
+    elif velocity:
+        file_type = "Velocity"
+    elif color_mode == 'g':
+        file_type = "Growth"
+    else:
+        file_type = "Comparison"
+    
+    # save image
+    save_dir = "./outcome/visualization"
+    os.makedirs(save_dir, exist_ok=True)
+    filename = f"{name} {file_type}.png"
+    filepath = os.path.join(save_dir, filename)
+    plt.savefig(filepath, dpi=600, bbox_inches='tight', facecolor='white')
+    print(f"Figure saved as: {filepath}")
+    
+    #show image
     plt.show()
+    print(f"Generated {len(valid_sequences)} valid prediction sequences out of {num_plot} requested (attempts: {attempt})")
+
+
 
 def plot_dynamic_velocity(net, data, autoencoder=None, pca=None, dim1=0, dim2=1, num_plot=50, 
                  xlim=[0,1], ylim=[0,1], scale=1, s=2, ):
@@ -251,10 +390,47 @@ def plot_dynamic_velocity(net, data, autoencoder=None, pca=None, dim1=0, dim2=1,
     plt.show()
 
 def plot_dynamic_growth(net, data, autoencoder=None, pca=None, dim1=0, dim2=1, 
-                 xlim=[0,1], ylim=[0,1], s=0.5, vmin=-0.5, vmax=0.5, scale=1):
+                 xlim=[0,1], ylim=[0,1], s=0.5, scale=1, name='EMT'):
     device = next(net.parameters()).device
     plt.figure(figsize=(6.3,6))
+        
+    # colarmapping
+    from matplotlib.colors import LinearSegmentedColormap
+    colors = ['#131423', '#FFEE6F']  
+    custom_cmap = LinearSegmentedColormap.from_list('custom', colors)
+    
+    # let vmin and vmax depend on actual g
+    all_g_values = []
+    
     # v, g
+    for i in range(data.n_times):
+        t = data.times[i]
+        # plot_indices
+        plot_indices = torch.randperm(data.mass[i])# [:num_plot]
+        # x
+        if autoencoder==None: x = data.values[data.labels==t][plot_indices].cpu().detach().numpy()
+        else: x = autoencoder.encoded(data.info[data.labels==t])[plot_indices].cpu().detach().numpy()
+        # v
+        v = net.v(t, torch.tensor(x).type(torch.float32).to(device)).cpu().detach().numpy()
+        # g
+        g = net.g(t, torch.tensor(x).type(torch.float32).to(device)).cpu().detach().numpy()
+        # PCA
+        if not pca==None: 
+            x = pca.components_ @ np.expand_dims(x, axis=-1)
+            x = np.squeeze(x, axis=-1) 
+            v = pca.components_ @ np.expand_dims(v, axis=-1)
+            v = np.squeeze(v, axis=-1)
+            g = pca.components_ @ np.expand_dims(g, axis=-1)
+            g = np.squeeze(g, axis=-1)
+        
+        # get g 
+        all_g_values.extend(g.flatten())
+    
+    # calculate vmin and vmax
+    vmin = min(all_g_values)
+    vmax = max(all_g_values)
+    
+    # visualize
     for i in range(data.n_times):
         t = data.times[i]
         # plot_indices
@@ -276,7 +452,7 @@ def plot_dynamic_growth(net, data, autoencoder=None, pca=None, dim1=0, dim2=1,
             g = np.squeeze(g, axis=-1)
         # plot x
         sc = plt.scatter(x[:, dim1], x[:, dim2], c=g, 
-                    marker='o', s=10*s, label=f'data at t = {t}', cmap='jet',
+                    marker='o', s=10*s, label=f'data at t = {t}', cmap=custom_cmap,
                     vmin=vmin, vmax=vmax)
         # plot velocity
         # plt.quiver(x[:,dim1], x[:,dim2], v[:,dim1], v[:,dim2], scale_units='xy', scale=scale, width=0.003)
@@ -290,17 +466,26 @@ def plot_dynamic_growth(net, data, autoencoder=None, pca=None, dim1=0, dim2=1,
     cbar.outline.set_visible(False)
     cbar.set_label("growth", fontsize=12, labelpad=-20)
     cbar.set_ticks([vmin, vmax])
-    # 添加自定义坐标轴箭头（左下角）
+    cbar.set_ticklabels([f"{vmin:.2f}", f"{vmax:.2f}"])
     arrowprops = dict(arrowstyle='->', linewidth=2, color='black')
     xmin, xmax = xlim
     ymin, ymax = ylim
-    base_x = xmin + 0.05 * (xmax - xmin) # 设置箭头起点，略微内缩，避免紧贴边缘
+    base_x = xmin + 0.05 * (xmax - xmin)
     base_y = ymin + 0.06 * (ymax - ymin)
-    arrow_len = 0.15 * (xmax - xmin)  # 可调节箭头长度
+    arrow_len = 0.15 * (xmax - xmin)  
     plt.annotate('', xy=(base_x + arrow_len, base_y), xytext=(base_x, base_y), arrowprops=arrowprops)
     plt.text(base_x + arrow_len + 0.01, base_y, f'latent dim {dim1+1}', fontsize=12, va='center', ha='left')
     plt.annotate('', xy=(base_x, base_y + arrow_len), xytext=(base_x, base_y), arrowprops=arrowprops)
     plt.text(base_x, base_y + arrow_len + 0.01, f'latent dim {dim2+1}', fontsize=12, va='bottom', ha='center', rotation=90)
+    
+    # save image
+    save_dir = "./outcome/visualization"
+    os.makedirs(save_dir, exist_ok=True)
+    filename = f"{name} growth.png"
+    filepath = os.path.join(save_dir, filename)
+    plt.savefig(filepath, dpi=600, bbox_inches='tight', facecolor='white')
+    print(f"Figure saved as: {filepath}")
+    
     # show
     plt.show()
 
