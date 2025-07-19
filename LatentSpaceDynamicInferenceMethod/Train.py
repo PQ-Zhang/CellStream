@@ -1,3 +1,5 @@
+import os
+
 import ot
 from torchdiffeq import odeint
 import torch
@@ -155,6 +157,7 @@ def train(data, net, autoencoder, time_indices_list, train_mode='autoencoder',
 # --------------------
 
 def save_params(data, net, autoencoder, path='../params/', name='final'):
+    os.makedirs(path+data.name, exist_ok=True)
     torch.save(autoencoder.state_dict(), path+data.name+'/AE_'+name+'.pth')
     torch.save(net.state_dict(), path+data.name+'/net_'+name+'.pth')
 
