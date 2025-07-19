@@ -293,14 +293,78 @@ def plot_dynamic(data, net, autoencoder=None, pca=None, dim1=0, dim2=1, color_mo
     plt.title(title, fontsize=16, pad=0)
     plt.axis('off')
     
-    # set legend
-    legend_elements = [
-        Line2D([0], [0], marker='o', color='w', markerfacecolor='none', 
-               markeredgecolor='black', markersize=8, label='Observed'),
-        Line2D([0], [0], marker='o', color='w', markerfacecolor='black', 
-               markeredgecolor='black', markersize=8, label='Predicted')
-    ]
-    plt.legend(handles=legend_elements, loc='upper right', fontsize=10)
+    # set annotation style of legend
+    def format_time_label(time_val):
+        if time_val == int(time_val):
+            return str(int(time_val))
+        else:
+            return str(time_val).rstrip('0').rstrip('.')
+    if color_mode == 't':
+        fig = plt.gcf()
+        ax = plt.gca()
+        pos = ax.get_position()
+        
+        vmin = data.times[0].item()
+        vmax = data.times[-1].item() if len(data.times) > 1 else vmin + 1
+        
+        # initial location of legend
+        legend_x = pos.x1 + 0.02  
+        legend_start_y = pos.y1 - 0.2  
+        
+        # legend of observed
+        fig.text(legend_x-0.04, legend_start_y, 'Observed', fontsize=8, ha='left')
+        current_y = legend_start_y - 0.04
+        
+        for i, time_point in enumerate(data.times):
+            time_val = time_point.item()
+            
+            if vmax > vmin:
+                color = plt.cm.jet((time_val - vmin) / (vmax - vmin))
+            else:
+                color = plt.cm.jet(0.5)
+            
+            fig.add_artist(plt.Circle((legend_x + 0.01, current_y), 0.008, 
+                                    facecolor='none', edgecolor=color, linewidth=1, 
+                                    transform=fig.transFigure))
+            
+            time_label = format_time_label(time_val)
+            fig.text(legend_x + 0.035, current_y, time_label, fontsize=8, ha='left', va='center')
+            
+            current_y -= 0.025
+        
+        # marginal between observed and predicted
+        current_y -= 0.05
+        
+        # legend of predicted
+        fig.text(legend_x-0.04, current_y, 'Predicted', fontsize=8, ha='left')
+        current_y -= 0.04
+        
+        for i, time_point in enumerate(data.times):
+            time_val = time_point.item()
+            
+            if vmax > vmin:
+                color = plt.cm.jet((time_val - vmin) / (vmax - vmin))
+            else:
+                color = plt.cm.jet(0.5)
+            
+            fig.add_artist(plt.Circle((legend_x + 0.01, current_y), 0.008, 
+                                    facecolor=color, edgecolor=color, linewidth=1,
+                                    transform=fig.transFigure))
+            
+            time_label = format_time_label(time_val)
+            fig.text(legend_x + 0.035, current_y, time_label, fontsize=8, ha='left', va='center')
+            
+            current_y -= 0.025
+    
+    else:
+        legend_elements = [
+            Line2D([0], [0], marker='o', color='w', markerfacecolor='none', 
+                   markeredgecolor='black', markersize=8, label='Observed'),
+            Line2D([0], [0], marker='o', color='w', markerfacecolor='black', 
+                   markeredgecolor='black', markersize=8, label='Predicted')
+        ]
+        plt.legend(handles=legend_elements, loc='upper right', fontsize=10)
+    
     
     # set axises
     arrowprops = dict(arrowstyle='->', linewidth=2, color='black')
