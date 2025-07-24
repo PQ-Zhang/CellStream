@@ -2,12 +2,14 @@ import torch
 import matplotlib.pyplot as plt
 
 class TranscriptomicsData:
-    def __init__(self, name, values, labels, normalize=True, device='cpu'):
+    def __init__(self, name, values, labels, normalize=True, device='cpu', real_v=None, real_g=None):
         # device / info / labels / values / dim
         self.device = device
         self.name = name
-        self.labels = torch.tensor(labels).type(torch.float32).to(device)
-        self.values = torch.tensor(values).type(torch.float32).to(device)
+        if isinstance(labels, torch.Tensor): self.labels = labels.type(torch.float32).to(device)
+        else: self.labels = torch.tensor(labels).type(torch.float32).to(device)
+        if isinstance(values, torch.Tensor): self.values = values.type(torch.float32).to(device)
+        else: self.values = torch.tensor(values).type(torch.float32).to(device)
         if normalize:
             M = self.values.max(0)[0]
             m = self.values.min(0)[0]
@@ -23,16 +25,27 @@ class TranscriptomicsData:
         self.times, self.mass = torch.unique(self.labels, return_counts=True)
         self.n_times = self.times.shape[0]
         self.mass_relative = (self.mass / self.mass[0]).type(torch.float32)
+        # true value: hasTrueValue / real_v / real_g
+        # if normalize is True, real_v and real_g must be modify !!! but now it incomplete
+        self.hasTrueValue = (real_v is not None) and (real_g is not None)
+        if not isinstance(real_v, torch.Tensor): real_v = torch.tensor(real_v)
+        if not isinstance(real_g, torch.Tensor): real_g = torch.tensor(real_g)
+        if (real_v.shape[0] != values.shape[0]) or (real_v.shape[1] != self.dim) or (real_g.shape[0] != values.shape[0]):
+            raise ValueError("`real_v` must be a tensor with shape [n_samples, dim] and `real_g` must be a tensor with shape [n_samples]")
+        if self.hasTrueValue:
+            self.real_v = real_v.type(torch.float32).to(device)
+            self.real_g = real_g.type(torch.float32).to(device)
     
     def abstract(self, show=True):
         print(f'Transcriptomics Data:')
-        print(f' | name:    {self.name}')
-        print(f' | device:  {self.device}')
-        print(f' | dim:     {self.dim}')
-        print(f' | n_times: {self.n_times}')
-        print(f' | times:   {self.times}')
-        print(f' | mass:    {self.mass}')
-        print(f' | mass(r): {self.mass_relative}')
+        print(f' | name:         {self.name}')
+        print(f' | device:       {self.device}')
+        print(f' | dim:          {self.dim}')
+        print(f' | n_times:      {self.n_times}')
+        print(f' | times:        {self.times}')
+        print(f' | mass:         {self.mass}')
+        print(f' | mass(r):      {self.mass_relative}')
+        print(f' | hasTrueValue: {self.hasTrueValue}')
         if show: self.show()
     
     def show(self, dim1=0, dim2=1, s=1, alpha=1, figsize=(5,5)):
