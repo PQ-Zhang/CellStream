@@ -33,6 +33,7 @@ class TranscriptomicsData:
             if not isinstance(real_g, torch.Tensor): real_g = torch.tensor(real_g)
             if (real_v.shape[0] != values.shape[0]) or (real_v.shape[1] != self.dim) or (real_g.shape[0] != values.shape[0]):
                 raise ValueError("`real_v` must be a tensor with shape [n_samples, dim] and `real_g` must be a tensor with shape [n_samples]")
+            if normalize: real_v = 0.9 * real_v / (M - m)
             self.real_v = real_v.type(torch.float32).to(device)
             self.real_g = real_g.type(torch.float32).to(device)
     
