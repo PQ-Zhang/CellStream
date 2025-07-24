@@ -28,11 +28,11 @@ class TranscriptomicsData:
         # true value: hasTrueValue / real_v / real_g
         # if normalize is True, real_v and real_g must be modify !!! but now it incomplete
         self.hasTrueValue = (real_v is not None) and (real_g is not None)
-        if not isinstance(real_v, torch.Tensor): real_v = torch.tensor(real_v)
-        if not isinstance(real_g, torch.Tensor): real_g = torch.tensor(real_g)
-        if (real_v.shape[0] != values.shape[0]) or (real_v.shape[1] != self.dim) or (real_g.shape[0] != values.shape[0]):
-            raise ValueError("`real_v` must be a tensor with shape [n_samples, dim] and `real_g` must be a tensor with shape [n_samples]")
         if self.hasTrueValue:
+            if not isinstance(real_v, torch.Tensor): real_v = torch.tensor(real_v)
+            if not isinstance(real_g, torch.Tensor): real_g = torch.tensor(real_g)
+            if (real_v.shape[0] != values.shape[0]) or (real_v.shape[1] != self.dim) or (real_g.shape[0] != values.shape[0]):
+                raise ValueError("`real_v` must be a tensor with shape [n_samples, dim] and `real_g` must be a tensor with shape [n_samples]")
             self.real_v = real_v.type(torch.float32).to(device)
             self.real_g = real_g.type(torch.float32).to(device)
     
