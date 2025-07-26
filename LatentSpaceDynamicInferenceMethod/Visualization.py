@@ -118,7 +118,7 @@ def scatter_data(data, autoencoder=None, dim1=0, dim2=1, mode='raw'):
 # --------------------
 
 def plot_dynamic(data, net, autoencoder=None, pca=None, dim1=0, dim2=1, color_mode='t', velocity=True, trajectory=False, num_plot=50, 
-                    xlim=[0,1], ylim=[0,1], scale=1, s_pred=2, s_real=0.8, margin=0.02, max_attempts=100):
+                    xlim=[0,1], ylim=[0,1], scale=1, s_pred=2, s_real=0.8, margin=0.02, max_attempts=100, save_dir = "./outcome/visualization"):
     device = data.device
     plt.figure(figsize=(6,6))
     title = 'real vs predicted data'
@@ -388,7 +388,6 @@ def plot_dynamic(data, net, autoencoder=None, pca=None, dim1=0, dim2=1, color_mo
         file_type = "Comparison"
     
     # save image
-    save_dir = "./outcome/visualization"
     os.makedirs(save_dir, exist_ok=True)
     filename = f"{data.name} {file_type}.png"
     filepath = os.path.join(save_dir, filename)
@@ -456,7 +455,7 @@ def plot_dynamic_velocity(net, data, autoencoder=None, pca=None, dim1=0, dim2=1,
     plt.show()
 
 def plot_dynamic_growth(net, data, autoencoder=None, pca=None, dim1=0, dim2=1, 
-                 xlim=[0,1], ylim=[0,1], s=0.5, scale=1):
+                 xlim=[0,1], ylim=[0,1], s=0.5, scale=1, save_dir = "./outcome/visualization"):
     device = next(net.parameters()).device
     plt.figure(figsize=(6.3,6))
         
@@ -545,7 +544,6 @@ def plot_dynamic_growth(net, data, autoencoder=None, pca=None, dim1=0, dim2=1,
     plt.text(base_x, base_y + arrow_len + 0.01, f'latent dim {dim2+1}', fontsize=12, va='bottom', ha='center', rotation=90)
     
     # save image
-    save_dir = "./outcome/visualization"
     os.makedirs(save_dir, exist_ok=True)
     filename = f"{data.name} growth.png"
     filepath = os.path.join(save_dir, filename)

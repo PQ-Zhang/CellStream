@@ -46,14 +46,24 @@ def velocity_consistency(points, labels, velocity, radius=0.1):
 def velocity_accuracy(data, net, autoencoder=None):
     if not data.hasTrueValue:
         raise ValueError("Data does not have true values for velocity and growth rate.")
-    if autoencoder: x = autoencoder.encode(data.info)
+    if autoencoder: x = autoencoder.encoded(data.info)
     else: x = data.values
+    if autoencoder:
+        jacobians = []
+        for vec in data.info:
+            jacobian = torch.autograd.functional.jacobian(autoencoder.encoded, vec)
+            jacobians.append(jacobian)
+        jacobians = torch.stack(jacobians)
+        ones = torch.ones(data.info.shape[0], 1).type(torch.float32)
+        real_v = torch.cat((ones, data.real_v), dim=1)
+        real_v = (jacobians @ real_v.unsqueeze(-1)).squeeze(-1)
+    else: real_v = data.real_v
     vt_real_list = []
     vt_pred_list = []
     for index in range(data.n_times):
         t = data.times[index]
         xt = x[data.labels == t]
-        vt_real = data.real_v[data.labels == t] # 没考虑AE！！！
+        vt_real = real_v[data.labels == t]
         vt_pred = net.v(t, xt)
         vt_real_list.append(vt_real.clone())
         vt_pred_list.append(vt_pred.clone())
@@ -69,7 +79,7 @@ def velocity_accuracy(data, net, autoencoder=None):
 def growth_accuracy(data, net, autoencoder=None):
     if not data.hasTrueValue:
         raise ValueError("Data does not have true values for velocity and growth rate.")
-    if autoencoder: x = autoencoder.encode(data.info)
+    if autoencoder: x = autoencoder.encoded(data.info)
     else: x = data.values
     gt_real_list = []
     gt_pred_list = []

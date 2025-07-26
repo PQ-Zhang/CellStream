@@ -146,7 +146,8 @@ def train(data, net, autoencoder, time_indices_list, train_mode='autoencoder',
         LOSS_OT.append(Loss_OT.item())
         LOSS_AE.append(Loss_AE.item())
 
-        if (iter+1)%output_gap==0: print(f'iter: {iter+1}, \t Loss: {Loss.item():.6f}.')
+        if output_gap != 0:
+            if (iter+1)%output_gap==0: print(f'iter: {iter+1}, \t Loss: {Loss.item():.6f}.')
 
     return LOSS, LOSS_WFR, LOSS_Mass, LOSS_OT, LOSS_AE
 
