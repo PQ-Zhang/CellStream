@@ -1,3 +1,5 @@
+import numpy as np
+import pandas as pd
 import torch
 import matplotlib.pyplot as plt
 
@@ -58,6 +60,13 @@ class TranscriptomicsData:
                     )
         plt.xlim([0,1])
         plt.ylim([0,1])
+    
+    def save_csv(self, filename):
+        if not filename.endswith('.csv'):
+            raise ValueError("Filename must end with '.csv'")
+        columns = ['time'] + [f'x{i+1}' for i in range(self.dim)]
+        df = pd.DataFrame(self.info.cpu().detach().numpy(), columns=columns)
+        df.to_csv(filename, index=False)
 
     def samples(self, n_samples=100, time_index=0):
         if n_samples > self.mass[time_index].item():
