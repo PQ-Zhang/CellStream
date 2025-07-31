@@ -6,7 +6,7 @@ import dcor
 # consistency without real values
 # ------------------
 
-def label_consistency(points, labels, radius=0.1):
+def label_consistency(points, labels, radius=0.05):
     dists = torch.cdist(points, points)
     # masks
     neighbors = dists <= radius
@@ -23,7 +23,7 @@ def label_consistency(points, labels, radius=0.1):
     # return same_count, total_count, ratios
     return same_count.sum()/total_count.sum()
 
-def velocity_consistency(points, labels, velocity, radius=0.1):
+def velocity_consistency(points, labels, velocity, radius=0.05):
     # 计算距离矩阵和邻居掩码
     dists = torch.cdist(points, points)  # (N, N)
     neighbor_mask = (dists <= radius) & (labels.unsqueeze(0) != labels.unsqueeze(1))
@@ -35,9 +35,8 @@ def velocity_consistency(points, labels, velocity, radius=0.1):
     )  # (N, N)
     # 掩码处理（排除自身和对角线）
     cos_mat = cos_mat.masked_fill(~neighbor_mask, float('nan'))
-    # 计算每个点的均值（忽略NaN）
-    # return torch.nanmean(cos_mat, dim=1)  # (N,)
-    return torch.nanmean(cos_mat)  # (N,)
+    if cos_mat.numel() == 0: return 1.
+    return torch.nanmean(cos_mat).item()  # (N,)
 
 # ------------------
 # prediction accuracy with real values
