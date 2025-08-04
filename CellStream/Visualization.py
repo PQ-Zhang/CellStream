@@ -132,7 +132,7 @@ def plot_dynamic(data, net, autoencoder=None, pca=None, dim1=0, dim2=1, color_mo
         else:
             real_points[i] = autoencoder.encoded(data.info[data.labels==t]).cpu().detach().numpy()
         
-        # PCA处理
+        # PCA
         if pca is not None:
             real_points[i] = pca.components_ @ np.expand_dims(real_points[i], axis=-1)
             real_points[i] = np.squeeze(real_points[i], axis=-1)
@@ -437,16 +437,16 @@ def plot_dynamic_velocity(net, data, autoencoder=None, pca=None, dim1=0, dim2=1,
     # other settings
     plt.xlim(xlim)
     plt.ylim(ylim)
-    plt.title(f"velocity", fontsize=16, pad=0)  # 默认 pad=6
+    plt.title(f"velocity", fontsize=16, pad=0)  # default: pad=6
     plt.legend(loc='lower right')
     plt.axis('off')
-    # 添加自定义坐标轴箭头（左下角）
+    # axis
     arrowprops = dict(arrowstyle='->', linewidth=2, color='black')
     xmin, xmax = xlim
     ymin, ymax = ylim
-    base_x = xmin + 0.06 * (xmax - xmin) # 设置箭头起点，略微内缩，避免紧贴边缘
+    base_x = xmin + 0.06 * (xmax - xmin)
     base_y = ymin + 0.06 * (ymax - ymin)
-    arrow_len = 0.15 * (xmax - xmin)  # 可调节箭头长度
+    arrow_len = 0.15 * (xmax - xmin)  # arrow length
     plt.annotate('', xy=(base_x + arrow_len, base_y), xytext=(base_x, base_y), arrowprops=arrowprops)
     plt.text(base_x + arrow_len + 0.01, base_y, f'latent dim {dim1+1}', fontsize=12, va='center', ha='left')
     plt.annotate('', xy=(base_x, base_y + arrow_len), xytext=(base_x, base_y), arrowprops=arrowprops)
@@ -577,13 +577,13 @@ def plot_data_latent(data, autoencoder=None, pca=None, dim1=0, dim2=1, xlim=[0,1
     plt.title(f"data in latent space", fontsize=16, pad=0)  # 默认 pad=6
     plt.legend(loc='lower right')
     plt.axis('off')
-    # 添加自定义坐标轴箭头（左下角）
+    # axis
     arrowprops = dict(arrowstyle='->', linewidth=2, color='black')
     xmin, xmax = xlim
     ymin, ymax = ylim
-    base_x = xmin + 0.06 * (xmax - xmin) # 设置箭头起点，略微内缩，避免紧贴边缘
+    base_x = xmin + 0.06 * (xmax - xmin)
     base_y = ymin + 0.06 * (ymax - ymin)
-    arrow_len = 0.15 * (xmax - xmin)  # 可调节箭头长度
+    arrow_len = 0.15 * (xmax - xmin)  # arrow length
     plt.annotate('', xy=(base_x + arrow_len, base_y), xytext=(base_x, base_y), arrowprops=arrowprops)
     plt.text(base_x + arrow_len + 0.01, base_y, f'latent dim {dim1+1}', fontsize=12, va='center', ha='left')
     plt.annotate('', xy=(base_x, base_y + arrow_len), xytext=(base_x, base_y), arrowprops=arrowprops)
@@ -648,16 +648,16 @@ def plot_dynamic_streamline(net, data, autoencoder=None, pca=None, dim1=0, dim2=
     # other settings
     plt.xlim(xlim)
     plt.ylim(ylim)
-    plt.title(f"velocity", fontsize=16, pad=0)  # 默认 pad=6
+    plt.title(f"velocity", fontsize=16, pad=0)  # default pad=6
     plt.legend(loc='lower right')
     plt.axis('off')
-    # 添加自定义坐标轴箭头（左下角）
+    # axis
     arrowprops = dict(arrowstyle='->', linewidth=2, color='black')
     xmin, xmax = xlim
     ymin, ymax = ylim
-    base_x = xmin + 0.06 * (xmax - xmin) # 设置箭头起点，略微内缩，避免紧贴边缘
+    base_x = xmin + 0.06 * (xmax - xmin) 
     base_y = ymin + 0.06 * (ymax - ymin)
-    arrow_len = 0.15 * (xmax - xmin)  # 可调节箭头长度
+    arrow_len = 0.15 * (xmax - xmin)  # arrow length
     plt.annotate('', xy=(base_x + arrow_len, base_y), xytext=(base_x, base_y), arrowprops=arrowprops)
     plt.text(base_x + arrow_len + 0.01, base_y, f'latent dim {dim1+1}', fontsize=12, va='center', ha='left')
     plt.annotate('', xy=(base_x, base_y + arrow_len), xytext=(base_x, base_y), arrowprops=arrowprops)
@@ -697,7 +697,7 @@ class AnimatedScatter2D:
             self.vmax = 0.6
             self.label = 'g'
             self.cmap = cmap
-        # 创建图形
+        # plot
         self.fig = plt.figure()
         self.ax = self.fig.add_subplot(111)
         self.sc = self.ax.scatter(
@@ -713,7 +713,7 @@ class AnimatedScatter2D:
         self.fig.colorbar(self.sc, ax=self.ax, label=self.label)
         self.ax.set_xlim(0, 1)
         self.ax.set_ylim(0, 1)
-        # 创建动图
+        # animation
         self.ani = FuncAnimation(self.fig, self.update, frames=int(self.t_max/self.time_step), interval=100)
 
     def update(self, frame): # time_step*frame -> time_step*(frame+1)
@@ -733,7 +733,7 @@ class AnimatedScatter2D:
         t = torch.tensor(self.time_step*(frame+1)).type(torch.float32).to(device)
         if self.mode == 'g':
             aim = self.net.g(t,self.z).reshape(-1)
-        # 更新散点图
+        # update scatter plot
         self.ax.cla()
         self.ax.set_xlim(0, 1)
         self.ax.set_ylim(0, 1)

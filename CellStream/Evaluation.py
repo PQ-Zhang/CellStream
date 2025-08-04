@@ -6,7 +6,7 @@ import dcor
 # consistency without real values
 # ------------------
 
-def label_consistency(points, labels, radius=0.05):
+def temperal_consistency(points, labels, radius=0.05):
     dists = torch.cdist(points, points)
     # masks
     neighbors = dists <= radius
@@ -14,26 +14,19 @@ def label_consistency(points, labels, radius=0.05):
     # counts
     same_count = (neighbors & label_mask).sum(dim=1).float()
     total_count = neighbors.sum(dim=1).float()
-    # ratios
-    ratios = torch.where(
-        total_count > 0,
-        same_count / total_count,
-        -torch.ones_like(total_count)  # 无邻居时设为-1
-    )
-    # return same_count, total_count, ratios
+    # label consistency
     return same_count.sum()/total_count.sum()
 
 def velocity_consistency(points, labels, velocity, radius=0.05):
-    # 计算距离矩阵和邻居掩码
+    # mask
     dists = torch.cdist(points, points)  # (N, N)
     neighbor_mask = (dists <= radius) & (labels.unsqueeze(0) != labels.unsqueeze(1))
-    # 计算余弦相似度矩阵
+    # cosine similarity
     cos_mat = F.cosine_similarity(
         velocity.unsqueeze(1),  # (N, 1, D)
         velocity.unsqueeze(0),  # (1, N, D)
         dim=2
     )  # (N, N)
-    # 掩码处理（排除自身和对角线）
     cos_mat = cos_mat.masked_fill(~neighbor_mask, float('nan'))
     if cos_mat.numel() == 0: return 1.
     return torch.nanmean(cos_mat).item()  # (N,)
@@ -72,28 +65,5 @@ def velocity_accuracy(data, net, autoencoder=None):
     dcor_value = dcor.distance_correlation(
         vt_real.detach().cpu().numpy(), 
         vt_pred.detach().cpu().numpy()
-    )
-    return dcor_value
-
-def growth_accuracy(data, net, autoencoder=None):
-    if not data.hasTrueValue:
-        raise ValueError("Data does not have true values for velocity and growth rate.")
-    if autoencoder: x = autoencoder.encoded(data.info)
-    else: x = data.values
-    gt_real_list = []
-    gt_pred_list = []
-    for index in range(data.n_times):
-        t = data.times[index]
-        xt = x[data.labels == t]
-        gt_real = data.real_g[data.labels == t]
-        gt_pred = net.g(t, xt).reshape(-1)
-        gt_real_list.append(gt_real.clone())
-        gt_pred_list.append(gt_pred.clone())
-    gt_real = torch.cat(gt_real_list)
-    gt_pred = torch.cat(gt_pred_list)
-    # dCor
-    dcor_value = dcor.distance_correlation(
-        gt_real.detach().cpu().numpy(), 
-        gt_pred.detach().cpu().numpy()
     )
     return dcor_value
