@@ -1,7 +1,7 @@
 # CellStream
 CellStream: a novel deep learning framework that jointly learns embedding and cellular dynamics from single-cell snapshot data by integrating an autoencoder with unbalanced dynamical optimal transport.
 
-![brief introduction of CellStream](./CellStream.png){: style="display:block;margin:auto;width:100%"}
+![brief introduction of CellStream](./CellStream.png)
 
 # Require
 torch  
